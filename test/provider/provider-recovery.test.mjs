@@ -124,6 +124,49 @@ test('startup persists baselineOnly records before advancing and a baseline writ
   assert.equal(channel.closeCalls, 1);
 });
 
+test('a refused history read leaves the provider online and is retried later', async (t) => {
+  // An anchored chat is the case that overlaps production: startup catch-up
+  // pages forward from the stored cursor, and the Cloud Space client refuses
+  // that call for a chat it has not loaded yet.
+  const store = createMemoryCursorStore([
+    { chatId: CHAT_ID, messageId: 'm0', sentAt: 500, baselineOnly: true },
+  ]);
+  const received = [];
+  const channel = new FakeChannel({ sessions: [session('m2')] });
+  let refuse = true;
+  channel.historyHandler = async () => {
+    if (refuse) {
+      const error = new Error('chat/getMessageListByChatId 未返回有效的历史消息列表；客户端结构可能已变化。');
+      error.code = 'ecpan-history-invalid';
+      throw error;
+    }
+    return {
+      bEnd: true,
+      msgList: [raw('m2', { sendTime: 2_000 }), raw('m1', { sendTime: 1_500 })],
+    };
+  };
+  const provider = mount(t, channel, store, {
+    onMessage: async message => { received.push(message.messageId); },
+  });
+
+  // The client refuses to page this chat. One refused chat must not take the
+  // whole provider down: the bot stays online, the failure is reported, and the
+  // heartbeat retries it.
+  const status = await provider.start();
+  assert.equal(status.ready, true);
+  assert.equal(status.connectionState, 'connected');
+  assert.equal(status.lastOperation, 'message.sync');
+  assert.match(status.lastError, /未返回有效的历史消息列表/);
+  assert.deepEqual(received, []);
+  assert.equal((await cursor(store)).messageId, 'm0');
+
+  refuse = false;
+  await channel.emit(raw('m2', { sendTime: 2_000 }));
+  await waitFor(() => received.length >= 2);
+  assert.deepEqual(received, ['m1', 'm2']);
+  assert.equal((await cursor(store)).messageId, 'm2');
+});
+
 test('a runtime cursor write failure keeps the old anchor and redelivers before later messages', async (t) => {
   const memory = createMemoryCursorStore();
   let failNext = false;

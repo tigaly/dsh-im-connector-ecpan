@@ -22,6 +22,7 @@ import { createEcpanTextMode } from './text-mode.mjs';
 import { ecpanInboundMediaRegistry } from './media.mjs';
 import { openOfficialCursorStore } from './cursor-store.mjs';
 import { ecpanProviderRegistry } from './provider-registry.mjs';
+import { describeError, logDiagnostic } from './diagnostics.mjs';
 
 const UNSUPPORTED_MEDIA_TAGS = new Set(['audio', 'video']);
 const ERROR_KINDS = new Set(['retryable', 'rate-limit', 'limit', 'permission', 'not-found', 'invalid', 'fatal']);
@@ -396,9 +397,11 @@ export class EcpanAdapter extends Adapter {
     this.closing = false;
     let cursorStore;
     let provider;
+    logDiagnostic('adapter.connect.start', { id: this.id, generation });
     try {
       cursorStore = await this.openCursorStore();
       this.cursorStore = cursorStore;
+      logDiagnostic('adapter.cursor-store.opened', { id: this.id });
       this.assertConnectionGeneration(generation);
       provider = await this.createProvider({
         expectedAccountId: this.expectedAccountId,
@@ -414,6 +417,7 @@ export class EcpanAdapter extends Adapter {
         onStatus: status => this.providerStatus(status),
       });
       this.provider = provider;
+      logDiagnostic('adapter.provider.created', { id: this.id });
       this.assertConnectionGeneration(generation);
       // startup backfill can call onMessage before start() resolves. Seed the
       // provisioned id first so group mentions and own-message intake filtering
@@ -422,6 +426,7 @@ export class EcpanAdapter extends Adapter {
       this.selfId = this.expectedAccountId;
       this.user = { id: this.expectedAccountId, isBot: true };
       await provider.start();
+      logDiagnostic('adapter.provider.started', { id: this.id });
       this.assertConnectionGeneration(generation);
       this.applyProviderIdentity(provider);
       // Publish only after identity is verified: a provider that failed the
@@ -430,7 +435,9 @@ export class EcpanAdapter extends Adapter {
       // immediately and a stale entry can never send on the old page.
       this.publishProvider();
       this.online();
+      logDiagnostic('adapter.connect.published', { id: this.id, accountId: this.selfId });
     } catch (error) {
+      logDiagnostic('adapter.connect.failed', { id: this.id, ...describeError(error) });
       if (provider) {
         this.withdrawProvider();
         await provider.close().catch(closeError => this.ctx.logger.warn('Ecpan provider cleanup failed', closeError));
@@ -501,6 +508,7 @@ export class EcpanAdapter extends Adapter {
     if (this.disconnectPromise) return this.disconnectPromise;
     this.lifecycleGeneration += 1;
     this.closing = true;
+    logDiagnostic('adapter.disconnect.start', { id: this.id });
     const connecting = this.connectPromise;
     const operation = (async () => {
       try {
@@ -524,6 +532,7 @@ export class EcpanAdapter extends Adapter {
         this.user = undefined;
         this.offline();
         this.closing = false;
+        logDiagnostic('adapter.disconnect.done', { id: this.id });
         if (this.disconnectPromise === operation) this.disconnectPromise = null;
       }
     })();

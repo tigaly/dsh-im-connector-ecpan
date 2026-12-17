@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { logDiagnostic } from './diagnostics.mjs';
 import { ECPAN_MEMO_DTO_VERSION } from './memo.mjs';
 import { openEcpanMessagingStore } from './messaging-store.mjs';
 
@@ -408,6 +409,11 @@ class EcpanMessagingService {
   #provider(bot) {
     const provider = this.#registry.get(bot.satoriId);
     if (!provider) {
+      logDiagnostic('messaging.provider.missing', {
+        botId: bot.id,
+        satoriId: bot.satoriId,
+        providers: this.#registry.keys(),
+      });
       throw messagingError('ecpan-messaging-unavailable',
         'The Ecpan adapter of this bot is not connected, so no provider is available.');
     }

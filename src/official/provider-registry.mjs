@@ -128,11 +128,19 @@ export function createEcpanProviderRegistry() {
 }
 
 /**
- * The per-plugin-instance registry shared by `adapter.mjs` and `index.mjs`.
+ * The process-wide registry shared by `adapter.mjs`, `index.mjs` and the
+ * messaging service.
  *
- * The IM connector instantiates adapters itself from the frozen platform
- * object, so the module instance of this plugin is the only handle both sides
- * can share without editing the bot configuration contract. Tests still get
- * isolation by assigning their own registry to the adapter instance field.
+ * It must survive a second module instance: a row reload, a bundle reinstall or
+ * a peer-resolved duplicate all evaluate this file again, and a module-scoped
+ * singleton would then give the adapter and `ecpanMessaging` two different
+ * maps — the provider would be published into one and looked up in the other,
+ * which reads exactly like "the adapter is not connected" while the bot is in
+ * fact online. Keying the global by symbol keeps one registry per process
+ * without widening the bot configuration contract. Tests still get isolation by
+ * assigning their own registry to the adapter instance field.
  */
-export const ecpanProviderRegistry = createEcpanProviderRegistry();
+const REGISTRY_KEY = Symbol.for('@tigaly/dsh-im-connector-ecpan/provider-registry');
+
+export const ecpanProviderRegistry = globalThis[REGISTRY_KEY]
+  ?? (globalThis[REGISTRY_KEY] = createEcpanProviderRegistry());

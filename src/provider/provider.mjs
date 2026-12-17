@@ -380,7 +380,24 @@ export class EcpanProvider {
       this.#statusValue.lastOperation = null;
       this.#emitStatus();
       this.#scheduleHeartbeat();
-      await Promise.all([...changed].map((chatId) => this.#requestSync(chatId)));
+      // Startup catch-up tolerates the client's read side only. The Cloud Space
+      // client refuses `getMessageList` for chats it has not loaded yet
+      // (`ecpan-history-invalid`), and one such chat used to reject start(),
+      // leaving the whole bot — every send, receipt and scheduled report on it —
+      // offline until someone restarted the host. Durable failures still abort:
+      // a cursor that could not be persisted must never leave a chat looking
+      // caught up.
+      const catchUp = [...changed].map(async (chatId) => {
+        try {
+          await this.#requestSync(chatId);
+        } catch (error) {
+          if (error?.code === 'ecpan-cursor-write-failed') throw error;
+          this.#reportError(error, 'message.sync');
+        }
+      });
+      const settled = await Promise.allSettled(catchUp);
+      const rejected = settled.find((entry) => entry.status === 'rejected');
+      if (rejected) throw rejected.reason;
       return this.status();
     } catch (error) {
       this.#stopped = true;
@@ -531,7 +548,21 @@ export class EcpanProvider {
       throw providerError('ecpan-identity-mismatch', '云空间账号已切换，拒绝推进原账号的消息锚点。');
     }
     if (this.#conversations.get(chatId) !== current) return false;
-    const write = Promise.resolve().then(() => this.#cursorStore.save(normalizeEcpanCursor(cursor)));
+    const write = Promise.resolve().then(async () => {
+      try {
+        return await this.#cursorStore.save(normalizeEcpanCursor(cursor));
+      } catch (error) {
+        // Tag the durable failure so startup can tell "the cursor medium
+        // rejected this write" (fatal, fail closed) apart from "the client
+        // refused this chat's history for now" (tolerated, retried by the
+        // heartbeat) without inspecting message text.
+        throw providerError(
+          'ecpan-cursor-write-failed',
+          error instanceof Error ? error.message : String(error),
+          { cause: error },
+        );
+      }
+    });
     this.#cursorWrites.add(write);
     try {
       await write;

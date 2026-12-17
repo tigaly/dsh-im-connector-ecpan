@@ -1,4 +1,5 @@
 import { createEcpanClientService } from './client-service.mjs';
+import { describeError, logDiagnostic } from './diagnostics.mjs';
 import { createEcpanMemoSidecar } from './memo.mjs';
 import { openEcpanMemoStore } from './memo-store.mjs';
 import { createEcpanPlatform } from './platform.mjs';
@@ -111,7 +112,14 @@ async function registerEcpanMessaging(ctx) {
 }
 
 export async function apply(ctx) {
+  logDiagnostic('plugin.apply.start', {});
   ctx.effect(() => ctx.imConnector.registerPlatform(platform));
+  // The desktop host keeps every logger.warn in memory, so a bot that never
+  // reaches `running` leaves the Bots page saying "offline" with no cause. One
+  // bounded snapshot right after registration and a couple more once the
+  // connector has had time to reconcile makes that state readable after the
+  // fact without a debugger.
+  registerConnectorDiagnostics(ctx);
   // imConnector itself injects im; this nested scope keeps the public inject
   // contract stable while allowing the registration-only test double to omit it.
   if (ctx.get('im') === undefined) return;
@@ -120,6 +128,51 @@ export async function apply(ctx) {
     registerEcpanConversationRouter(scoped);
   });
   await registerEcpanMessaging(ctx);
+  logDiagnostic('plugin.apply.done', {});
+}
+
+function registerConnectorDiagnostics(ctx) {
+  const snapshot = (reason) => {
+    try {
+      const connector = ctx.imConnector;
+      const platforms = typeof connector?.platforms === 'function' ? connector.platforms() : [];
+      const listed = typeof connector?.list === 'function' ? connector.list() : [];
+      const bots = (Array.isArray(listed) ? listed : []).map((bot) => {
+        let state;
+        try {
+          state = typeof connector.state === 'function' ? connector.state(bot.id) : undefined;
+        } catch (error) {
+          state = { kind: 'state-unavailable', error: describeError(error) };
+        }
+        return {
+          id: bot.id,
+          platform: bot.platform,
+          enabled: bot.enabled,
+          satoriId: bot.satoriId,
+          state,
+        };
+      });
+      logDiagnostic('connector.snapshot', {
+        reason,
+        platforms,
+        providers: ecpanProviderRegistry.keys(),
+        bots,
+      });
+    } catch (error) {
+      logDiagnostic('connector.snapshot.failed', { reason, ...describeError(error) });
+    }
+  };
+  snapshot('apply');
+  ctx.effect(() => {
+    const timers = [3000, 15000].map((delay) => {
+      const timer = setTimeout(() => snapshot(`apply+${delay}ms`), delay);
+      timer.unref?.();
+      return timer;
+    });
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
+  });
 }
 
 export { EcpanAdapter, normalizedMessageToInbound } from './adapter.mjs';

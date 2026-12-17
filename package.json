@@ -1,6 +1,6 @@
 {
   "name": "@tigaly/dsh-im-connector-ecpan",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "private": false,
   "description": "Cloud Space (Ecpan) platform for the official DeepSeek Harness IM connector, using the signed-in local desktop client over loopback CDP.",
   "repository": {

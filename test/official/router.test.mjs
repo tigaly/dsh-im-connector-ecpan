@@ -326,6 +326,12 @@ test('apply awaits the nested IM fiber before its own startup can settle', async
     effect(register) { return register(); },
     get(name) { return name === 'im' ? {} : undefined; },
     inject(deps, callback) {
+      if (deps[0] === 'storageDomain') {
+        // The messaging/client half waits for the domain instead of skipping
+        // itself; here there is none, so it reports unavailable and returns.
+        order.push('inject:storage');
+        return Promise.resolve().then(() => callback({ get: () => undefined }));
+      }
       assert.deepEqual(deps, ['im']);
       return (async () => {
         order.push('inject:waiting');
@@ -348,6 +354,6 @@ test('apply awaits the nested IM fiber before its own startup can settle', async
   await starting;
   assert.deepEqual(order, [
     'platform', 'inject:waiting', `output:${ECPAN_FINAL_TEXT_OUTPUT}`,
-    'listener:im/message', 'inject:ready', 'apply:done',
+    'listener:im/message', 'inject:ready', 'inject:storage', 'apply:done',
   ]);
 });

@@ -39,7 +39,7 @@ adapter.connect.failed  code=ecpan-history-invalid
 
 ## 验证
 
-- 0.1.17 安装并重载插件行后，日志在 18 秒内出现 `adapter.provider.started` → `adapter.connect.published`（accountId 1151800180193024），页面出现 `__dshEcpanConnectorSubscription1`。
+- 0.1.17 安装并重载插件行后，日志在 18 秒内出现 `adapter.provider.started` → `adapter.connect.published`（accountId 已脱敏），页面出现 `__dshEcpanConnectorSubscription1`。
 - 19:21 `feedback`：`status=succeeded, people=7, synced=7, failed=0, fetched=140`。
 - 全量自测 271/271。
 

@@ -19,3 +19,9 @@
 - 删除官方 bot 只删除 connector 记录和凭据，不退出客户端、不撤回云端消息、不删除 memo。
 - 持久 cursor 与旧 memo/state 分开保存；回滚时不要互相覆盖。
 - 备份中的 memo.sqlite 含消息正文，应仅保存在受控本机，使用完毕后按组织的数据保留要求处理。
+
+## 装载顺序与行状态（实测坑）
+
+1. 官方 `im-connector` 行必须保持 `disabled: true`。本包的 `im-connector-safe` 注册的是同一个 `imConnector` 服务，两行同时启用会以 `service "imConnector" has been registered at <ImConnector>` 失败，随后 ecpan 适配器与 Bots 页一起 `pending`，云空间机器人静默掉线。
+2. 该禁用由本包 `cordis.patch.yml` 提供；但在插件页整体切换官方 IM bundle 的启用状态后，profile 可能把该行重新启用。发现 `include:im-connector` 变回 active 时，关掉它并把 `include:im-connector-safe` 关/开一次即可恢复（profile 的 `cordis.patch.yml` 末尾会落下持久的 `- id: im-connector` + `disabled: true`）。
+3. 给 profile 安装/升级本包时，不要让 IM 行在 pnpm 替换依赖树的那几十秒里热重载：`im-http`/`im-core` 的求值失败会被 Node 模块缓存记住，之后只能重启 DSH 恢复。稳妥顺序是先把 IM 相关行停用，装完再启用。

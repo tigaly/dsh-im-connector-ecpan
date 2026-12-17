@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "云空间 IM 连接器",
+    "description": "通过本机已登录的云空间客户端，将私聊和群聊接入 DeepSeek Harness 官方 IM 机器人宿主。",
+    "detail": "docs/DETAIL.md"
+  }
+}

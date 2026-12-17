@@ -52,10 +52,18 @@ function ecpanBotIdResolver(imConnector) {
  * bot configuration contract.
  */
 async function registerEcpanMessaging(ctx) {
-  const storageDomain = ctx.get('storageDomain');
-  if (!storageDomain || typeof storageDomain.open !== 'function') return;
   const imConnector = ctx.imConnector;
+  // `inject` waits for the storage domain; it must not be skipped when the
+  // service is not mounted yet. A cold boot can apply this plugin before
+  // `storageDomain` appears, and the old early return then left
+  // `ecpanMessaging` and `ecpanClient` unpublished for the whole session: the
+  // IM rows looked active while every consumer reported "not connected".
   await ctx.inject(['storageDomain'], async (scoped) => {
+    const storageDomain = scoped.get?.('storageDomain') ?? ctx.get('storageDomain');
+    if (!storageDomain || typeof storageDomain.open !== 'function') {
+      logDiagnostic('services.unavailable', { reason: 'storageDomain-missing' });
+      return;
+    }
     const store = await openEcpanMessagingStore(storageDomain);
     let memoStore = null;
     let memoFailure = null;
@@ -95,6 +103,10 @@ async function registerEcpanMessaging(ctx) {
     }, 'ecpan messaging storage');
     scoped.effect(() => memo.attach(scoped), 'ecpan memo capture');
     scoped.provide('ecpanMessaging', service);
+    logDiagnostic('services.provided', {
+      name: 'ecpanMessaging',
+      contractVersion: service.contractVersion,
+    });
 
     // `ctx.ecpanClient` shares the very same connection with other plugins: it
     // reads the provider and channel the adapter published into the registry and
@@ -108,6 +120,17 @@ async function registerEcpanMessaging(ctx) {
     });
     scoped.effect(() => () => client.close(), 'ecpan client subscriptions');
     scoped.provide('ecpanClient', client);
+    let clientBots = null;
+    try {
+      clientBots = client.list().length;
+    } catch {
+      clientBots = null;
+    }
+    logDiagnostic('services.provided', {
+      name: 'ecpanClient',
+      contractVersion: client.contractVersion,
+      bots: clientBots,
+    });
   });
 }
 
@@ -156,6 +179,10 @@ function registerConnectorDiagnostics(ctx) {
         reason,
         platforms,
         providers: ecpanProviderRegistry.keys(),
+        services: {
+          ecpanMessaging: Boolean(ctx.get('ecpanMessaging')),
+          ecpanClient: Boolean(ctx.get('ecpanClient')),
+        },
         bots,
       });
     } catch (error) {

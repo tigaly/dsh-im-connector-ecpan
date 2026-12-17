@@ -31,10 +31,10 @@ for (const language of ['en', 'zh']) {
 }
 assert.equal(manifest.dsh?.bundle?.patch, './cordis.patch.yml');
 // `dsh` is the compatibility gate DSH applies at load time. It must name the
-// release line the connector was built and tested against: 0.3.0-rc.2 pins every
-// `@deepseek-ai/dsh-*` peer exactly, so declaring rc.1 makes DSH reject the row
-// as incompatible with a rc.2 runtime and the whole IM stack goes pending.
-for (const [field, expected] of Object.entries({ node: '>=22.19', dsh: '^0.3.0-rc.2' })) {
+// release line the connector was built and tested against: 0.3.0-rc.3 pins every
+// `@deepseek-ai/dsh-*` peer exactly, so declaring an older line makes DSH reject
+// the row as incompatible and the whole IM stack goes pending.
+for (const [field, expected] of Object.entries({ node: '>=22.19', dsh: '^0.3.0-rc.3' })) {
   assert.equal(manifest.engines?.[field], expected);
 }
 const peers = [

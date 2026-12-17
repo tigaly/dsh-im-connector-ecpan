@@ -4,14 +4,14 @@
 
 ## 前置条件与装载顺序
 
-- 使用 DSH 桌面端，release line 必须满足本包 `engines.dsh`（当前 `^0.3.0-rc.2`）。
+- 使用 DSH 桌面端，release line 必须满足本包 `engines.dsh`（当前 `^0.3.0-rc.3`）。
 - 安装相同 release line 的官方 `@deepseek-ai/dsh-im-bundle`。
 - 本机云空间桌面客户端必须已登录，并仅在本机 `127.0.0.1:9222` 开启 CDP；这是硬依赖。
 - 本包与 `@tigaly/dsh-ecpan-policy` 的 patch 行必须排在官方 `@deepseek-ai/dsh-im-bundle` **之后**。
 
 ## 组成
 
-- `@deepseek-ai/dsh-im-bundle@0.3.0-rc.2`：官方 IM Host、connector、Bots 页和 `im_*` 工具。
+- `@deepseek-ai/dsh-im-bundle@0.3.0-rc.3`：官方 IM Host、connector、Bots 页和 `im_*` 工具。
 - 本包：`ecpan` 平台、Satori Adapter、持久锚点、每聊独立 Session、最终文本输出及本机接入面板。
 - 可选扩展：`@tigaly/dsh-ecpan-policy` 提供逐聊天策略，`@tigaly/dsh-ecpan-cloud` 提供云内容能力。
 
@@ -45,7 +45,7 @@ npm run check
 npm pack --ignore-scripts
 ```
 
-本次交付的 Host/Client 检查为 **267/267**。真实 CDP 连接、私聊去重回复、文本/图片/文件历史确认、连续附件字节回读、群聊 @/未 @ 控制以及持久重启均已验证。群聊 @ 验证使用零输出受控入站，不向同事群实发测试消息。
+本次交付的 Host/Client 检查为 **270/270**（在 `0.3.0-rc.3` 依赖树上执行）。真实 CDP 连接、私聊去重回复、文本/图片/文件历史确认、连续附件字节回读、群聊 @/未 @ 控制以及持久重启均已验证。群聊 @ 验证使用零输出受控入站，不向同事群实发测试消息。
 
 浏览器原生自动化句柄不可用，因此插件页亮/暗主题、窄栏和读屏的最终视觉检查仍需在真实页面人工复核；此项不以 mock 测试代替。
 

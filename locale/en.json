@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Cloud Space IM connector",
+    "description": "Connects Cloud Space direct and group chats to the official DeepSeek Harness IM host through the signed-in local desktop client.",
+    "detail": "docs/DETAIL.md"
+  }
+}

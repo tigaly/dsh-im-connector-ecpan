@@ -1,0 +1,24 @@
+- id: im-http
+  name: '@deepseek-ai/cordis-plugin-http'
+  config:
+    timeout: 900000
+- id: im
+  name: '@deepseek-ai/dsh-im'
+  config:
+    media:
+      maxBytes: 125829120
+      timeoutMs: 120000
+    send:
+      maxMediaBytes: 125829120
+      operationTimeoutMs: 900000
+- id: im-connector
+  disabled: true
+- insert:
+    - id: im-connector-safe
+      name: '@tigaly/dsh-im-connector-ecpan/safe-connector'
+      isolate:
+        http: im
+    - id: im-connector-ecpan
+      name: '@tigaly/dsh-im-connector-ecpan'
+      isolate:
+        http: im

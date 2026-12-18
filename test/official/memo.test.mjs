@@ -199,6 +199,25 @@ test('capture does not depend on admission: an unlisted chat is still recorded',
   assert.equal(page.items[0].chatId, 'u9999');
 });
 
+test('capture reads the provider payload from a live Session envelope', async (t) => {
+  const { sidecar, memoStore } = await mount(t);
+  // A live Cordis `Session` keeps the provider event under `event` and exposes
+  // `raw` nowhere: `session.raw` is undefined while `session.event.raw` is the
+  // frame. Reading only `session.raw` dropped every real delivery silently.
+  const plain = frame(normalized({ conversationId: 'u8888', senderId: 'u8888' }));
+  const live = {
+    type: plain.type,
+    bot: plain.bot,
+    message: plain.message,
+    event: { type: plain.type, timestamp: Date.now(), raw: plain.raw },
+  };
+  assert.equal(live.raw, undefined);
+  await sidecar.handle(live);
+  const page = await memoStore.readPage({ botId: BOT_ID, afterSeq: 0 });
+  assert.equal(page.items.length, 1);
+  assert.equal(page.items[0].chatId, 'u8888');
+});
+
 test('the receive listener resolves even when the store throws', async (t) => {
   const ctx = new Context();
   t.after(() => ctx.fiber.dispose());

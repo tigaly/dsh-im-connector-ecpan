@@ -270,7 +270,11 @@ class EcpanMemoSidecar {
     if (session.type !== 'message') return null;
     const bot = session.bot;
     if (!bot || typeof bot !== 'object' || bot.platform !== this.#platformId) return null;
-    const raw = session.raw;
+    // A live Cordis `Session` exposes the provider event it was built from
+    // (`event.raw`), not `raw`; tests and other embedders hand over a plain
+    // object. Reading only `session.raw` made every real frame look empty, so
+    // capture silently dropped traffic that had already been delivered.
+    const raw = session.event?.raw ?? session.raw;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     if (raw.progressNotice === true) return null;
     if (raw.senderIsBot === true) return null;

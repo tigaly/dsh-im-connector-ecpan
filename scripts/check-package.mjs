@@ -31,9 +31,16 @@ for (const language of ['en', 'zh']) {
 }
 assert.equal(manifest.dsh?.bundle?.patch, './cordis.patch.yml');
 // `dsh` is the compatibility gate DSH applies at load time. It must name the
-// release line the connector was built and tested against: 0.3.0-rc.3 pins every
-// `@deepseek-ai/dsh-*` peer exactly, so declaring an older line makes DSH reject
-// the row as incompatible and the whole IM stack goes pending.
+// oldest release line the connector was built and tested against; `^0.3.0-rc.3`
+// accepts every later 0.3.0-rc.* (rc.4, rc.5, ...) while rejecting 0.4.x, so the
+// row keeps loading as DSH moves forward. Declaring an older line than tested
+// makes DSH reject the row as incompatible and the whole IM stack goes pending.
+//
+// The `@deepseek-ai/dsh-*` peers use the same caret range on purpose. Pinning
+// them exactly (as 0.1.19 and earlier did with `0.3.0-rc.3`) makes pnpm report a
+// peer conflict on every install once DSH ships rc.4 or newer, even though the
+// connector runs fine — the range keeps installs quiet without widening what is
+// actually loaded, because DSH supplies these packages itself.
 for (const [field, expected] of Object.entries({ node: '>=22.19', dsh: '^0.3.0-rc.3' })) {
   assert.equal(manifest.engines?.[field], expected);
 }
@@ -44,6 +51,16 @@ const peers = [
   '@deepseek-ai/schemastery',
 ];
 for (const peer of peers) assert.ok(manifest.peerDependencies?.[peer], `missing peer dependency ${peer}`);
+
+// Hard guard: a `@deepseek-ai/dsh-*` peer must stay a range. An exact pin makes
+// pnpm report a peer conflict on every install as soon as DSH ships a newer
+// release candidate, which buries real install errors in noise.
+for (const peer of ['@deepseek-ai/dsh-client-ui-im-connector', '@deepseek-ai/dsh-im-bundle', '@deepseek-ai/dsh-im-connector']) {
+  const range = manifest.peerDependencies?.[peer];
+  assert.ok(range, `missing peer dependency ${peer}`);
+  assert.ok(/^[\^~>]/.test(range),
+    `${peer} must be a range, not the exact version ${range}: an exact pin reports a peer conflict on every install against a newer DSH release`);
+}
 const buildScript = await readFile(resolve(root, 'scripts/build.mjs'), 'utf8');
 for (const peer of peers) {
   assert.ok(buildScript.includes(`'${peer}'`), `peer is not external in build.mjs: ${peer}`);

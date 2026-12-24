@@ -60,7 +60,7 @@ npm publish --access public            # 每包各一次（scoped 包首次需 -
 
 - npm：`npm publish --registry https://registry.npmjs.org/ --access public`（本机 `.npmrc` 默认指向华为云镜像，必须显式指定 registry；账号 `tigaly`，scope `@tigaly` 归本人）。
 - GitHub：公开仓 `https://github.com/tigaly/dsh-im-connector-ecpan`，**不继承本仓内部历史**，用导出树重建：
-  1. 复制 `src/ test/ scripts/ locale/ docs/ package.json package-lock.json cordis.patch.yml README.md LICENSE THIRD_PARTY_NOTICES.md icon.webp .gitignore`；
+  1. 复制 `src/ test/ scripts/ locale/ docs/ package.json package-lock.json cordis.patch.yml README.md LICENSE THIRD_PARTY_NOTICES.md icon.svg .gitignore`；
   2. 删掉 `docs/MIGRATION.md`、`docs/PUBLISH.md`（内部迁移审计与发布计划），不复制 `AGENTS.md`；
   3. 公开树内不得出现真实账号 ID、`D:\` / `N:\` 内部路径、凭据与 token（发布前 grep 自查）。
 - 版本号在私有仓与公开仓保持一致；每次发布先 `npm run check`（271 项）再 pack/publish。

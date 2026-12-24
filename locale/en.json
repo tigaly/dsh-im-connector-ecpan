@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Cloud Space IM connector",
-    "description": "Connects Cloud Space direct and group chats to the official DeepSeek Harness IM host through the signed-in local desktop client.",
+    "description": "Connects the signed-in Cloud Space desktop client to the official IM bot host and owns the single CDP connection. One of three Cloud Space plugins: install it together with the policy and cloud-content plugins; this one alone does nothing.",
     "detail": "docs/DETAIL.md"
   }
 }

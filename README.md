@@ -2,6 +2,30 @@
 
 `@tigaly/dsh-im-connector-ecpan` 把本机已登录的云空间桌面客户端接入 DeepSeek Harness 官方 IM 体系。它通过 `127.0.0.1` 上的 CDP/JSSDK 工作，不需要企业管理员、自建应用、App ID 或 App Secret。
 
+## ⚠️ 必须三个包一起装，单独装一个不能工作
+
+云空间能力拆成三个插件，它们**互相依赖、共享同一条 IM 连接**：
+
+| 包 | 负责 | 缺了它会发生什么 |
+|---|---|---|
+| [`@tigaly/dsh-im-connector-ecpan`](https://github.com/tigaly/dsh-im-connector-ecpan) | 官方 IM 连接器：唯一持有本机 CDP 连接，发布 `ecpanMessaging` / `ecpanClient` | 另外两个包永远 `pending`——没有连接可复用，什么都跑不起来 |
+| [`@tigaly/dsh-ecpan-policy`](https://github.com/tigaly/dsh-ecpan-policy) | 逐会话策略 + 人/群白名单 | 私聊与群消息按默认拒绝处理；白名单在界面上无法配置 |
+| [`@tigaly/dsh-ecpan-cloud`](https://github.com/tigaly/dsh-ecpan-cloud) | 云内容：个人/群空间、知识库、协作文档、WPS、Grant 授权 | 左侧没有「云空间」页；云内容完全不可读 |
+
+一条命令装齐（推荐）：
+
+```powershell
+pnpm --dir $env:DSH_HOME\profiles\desktop add @tigaly/dsh-im-connector-ecpan @tigaly/dsh-ecpan-policy @tigaly/dsh-ecpan-cloud
+```
+
+装完**重启 DSH**：插件清单在进程生命周期内缓存，刷新页面不够。
+
+## 配置入口在左侧「云空间」页，不在插件详情页
+
+云空间的全部配置——账号与连接、知识库来源、云内容开关、**人与群白名单**、Grant 授权——都在**左侧导航 →「云空间」**这一页里。
+
+三个包的**插件详情页只显示说明文档与「包含的组件」**，那里没有配置表单是**正常的**，不是加载失败。这样设计是为了让同一份配置只有一个入口：详情页再放一份，会让人以为改了两个地方。
+
 ## 前置条件与装载顺序
 
 - 使用 DSH 桌面端，release line 必须满足本包 `engines.dsh`（当前 `^0.3.0-rc.3`）。

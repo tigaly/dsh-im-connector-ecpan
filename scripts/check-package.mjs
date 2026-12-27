@@ -41,7 +41,7 @@ assert.equal(manifest.dsh?.bundle?.patch, './cordis.patch.yml');
 // peer conflict on every install once DSH ships rc.4 or newer, even though the
 // connector runs fine — the range keeps installs quiet without widening what is
 // actually loaded, because DSH supplies these packages itself.
-for (const [field, expected] of Object.entries({ node: '>=22.19', dsh: '^0.3.0-rc.3' })) {
+for (const [field, expected] of Object.entries({ node: '>=22.19', dsh: '^0.3.0-rc.3 || ^0.4.0-rc.1' })) {
   assert.equal(manifest.engines?.[field], expected);
 }
 const peers = [

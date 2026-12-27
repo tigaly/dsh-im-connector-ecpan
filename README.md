@@ -28,7 +28,7 @@ pnpm --dir $env:DSH_HOME\profiles\desktop add @tigaly/dsh-im-connector-ecpan @ti
 
 ## 前置条件与装载顺序
 
-- 使用 DSH 桌面端，release line 必须满足本包 `engines.dsh`（当前 `^0.3.0-rc.3`）。
+- 使用 DSH 桌面端，release line 必须满足本包 `engines.dsh`（当前 `^0.3.0-rc.3 || ^0.4.0-rc.1`）。
 - 安装相同 release line 的官方 `@deepseek-ai/dsh-im-bundle`。
 - 本机云空间桌面客户端必须已登录，并仅在本机 `127.0.0.1:9222` 开启 CDP；这是硬依赖。
 - 本包与 `@tigaly/dsh-ecpan-policy` 的 patch 行必须排在官方 `@deepseek-ai/dsh-im-bundle` **之后**。

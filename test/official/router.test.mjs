@@ -144,7 +144,8 @@ test('direct and group chats own stable independent sessions and same-chat messa
   for (const [key, chat] of [[directKey, 'ecpan:app|u123'], [groupKey, 'ecpan:app|g123']]) {
     const record = h.sessions.records.get(key);
     assert.equal(record.owner, ECPAN_CONVERSATION_OWNER);
-    assert.deepEqual(record.bindings, [{ chat, writable: true, home: true }]);
+    assert.equal(record.chat, chat);
+    assert.equal(record.bindings, undefined);
     assert.equal(record.output, ECPAN_FINAL_TEXT_OUTPUT);
   }
   assert.deepEqual(h.sessions.deliveries.map(delivery => delivery.id), [

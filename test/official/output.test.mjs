@@ -13,7 +13,7 @@ function activity(status = 'done', segments = [{ kind: 'text', text: 'final answ
       key: 'conversation:ecpan:app|u123',
       sessionId: 'conversation:ecpan:app|u123#0',
       output: ECPAN_FINAL_TEXT_OUTPUT,
-      bindings: [{ chat: 'ecpan:app|u123', writable: true, home: true }],
+      chat: 'ecpan:app|u123',
     },
     turn: 1,
     status,

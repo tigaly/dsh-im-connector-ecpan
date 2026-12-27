@@ -54,11 +54,7 @@ async function ensureConversation(ctx, event, key) {
     key,
     owner: ECPAN_CONVERSATION_OWNER,
     composition,
-    bindings: [{
-      chat: event.message.chat.key,
-      writable: event.source.writable,
-      home: true,
-    }],
+    chat: event.message.chat.key,
     output: outputOf(ctx, event),
   });
 }

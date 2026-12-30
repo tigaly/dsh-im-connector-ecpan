@@ -41,12 +41,18 @@ test('real ImSender failure maps provider partial to partial with confirmed hand
     code: 'ecpan-send-unconfirmed', published: 'unknown', uncertain: true, partial: true, receipt,
   }));
   const ImSender = await loadOfficialImSender();
+  const chatKey = `${bot.id}|${directTarget.chat.id}`;
+  const chat = { key: chatKey, bot: bot.id, ref: directTarget.chat, source: 'test-source' };
   const sender = new ImSender(ctx, { send: { operationTimeoutMs: 1_000 } }, {
-    store: { get() { return undefined; } },
-    sessions: {},
-    source() { return undefined; },
+    store: {
+      get() { return undefined; },
+      chat(key) { return key === chatKey ? chat : undefined; },
+    },
+    admittingSource(id, ref) {
+      return id === bot.id && ref.id === directTarget.chat.id ? { id: 'test-source' } : undefined;
+    },
   });
-  const result = await sender.dispatch(bot, directTarget, 'two chunks', {});
+  const result = await sender.send(chatKey, 'two chunks', {});
   assert.equal(result.status, 'partial');
   assert.equal(result.error, 'later chunk outcome unknown');
   assert.deepEqual(result.handle.parts.map(part => part.id), ['text-1', 'text-2']);

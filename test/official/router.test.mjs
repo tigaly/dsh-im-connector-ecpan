@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Context } from '@deepseek-ai/cordis';
 import * as officialPlugin from '../../src/official/index.mjs';
 import { ECPAN_FINAL_TEXT_OUTPUT } from '../../src/official/output.mjs';
+import { detectPolicyPackage } from '../../src/official/policy-admission.mjs';
 import {
   createEcpanConversationRouter,
   ECPAN_COMPOSITION_RESET_REASON,
@@ -90,7 +91,7 @@ function harness(rawDispatch = { ...BASE_DISPATCH }, writable = true) {
 function eventFor(h, {
   messageId = 'message-1', chatId = 'u123', type = 'direct', addressed = true,
   self = false, platform = 'ecpan', dispatch = h.rawDispatch, writable = h.bot.access.writable,
-  noDispatch = false,
+  noDispatch = false, sourceId = 'im-connector:bot-1',
 } = {}) {
   const message = {
     key: `ecpan:app|${messageId}`,
@@ -105,7 +106,7 @@ function eventFor(h, {
   const event = {
     message,
     source: {
-      id: 'im-connector:bot-1', bot: 'ecpan:app', writable, store: 'all', dispatch: resolved,
+      id: sourceId, bot: 'ecpan:app', writable, store: 'all', dispatch: resolved,
     },
     bot: { id: 'ecpan:app', platform },
     deliverCalls: [],
@@ -217,6 +218,35 @@ test('default output is final-text while explicit none and custom renderers surv
   assert.equal([...custom.sessions.records.values()][0].output, 'trace');
 });
 
+test('raw dispatch lookup recognizes per-chat policy source ids for the same bot', async () => {
+  const policyId = 'im-connector:bot-1|policy|u123';
+  const disabled = harness({ ...BASE_DISPATCH, output: 'none' });
+  await disabled.route(eventFor(disabled, { sourceId: policyId }), ignored);
+  assert.equal([...disabled.sessions.records.values()][0].output, 'none');
+
+  const standard = harness({ ...BASE_DISPATCH });
+  await standard.route(eventFor(standard, { sourceId: policyId }), ignored);
+  assert.equal([...standard.sessions.records.values()][0].output, ECPAN_FINAL_TEXT_OUTPUT);
+
+  const custom = harness({ ...BASE_DISPATCH, output: 'trace' });
+  await custom.route(eventFor(custom, { sourceId: policyId }), ignored);
+  assert.equal([...custom.sessions.records.values()][0].output, 'trace');
+
+  // The legacy official id keeps resolving the raw dispatch too.
+  const legacy = harness({ ...BASE_DISPATCH, output: 'none' });
+  await legacy.route(eventFor(legacy, { sourceId: 'im-connector:bot-1' }), ignored);
+  assert.equal([...legacy.sessions.records.values()][0].output, 'none');
+
+  // Another bot's source ids must not resolve this bot's raw dispatch; the
+  // resolved source.dispatch is then used as-is.
+  const foreign = harness({ ...BASE_DISPATCH });
+  await foreign.route(eventFor(foreign, { sourceId: 'im-connector:bot-2|policy|u123' }), ignored);
+  assert.equal([...foreign.sessions.records.values()][0].output, 'none');
+  const foreignLegacy = harness({ ...BASE_DISPATCH });
+  await foreignLegacy.route(eventFor(foreignLegacy, { sourceId: 'im-connector:bot-10' }), ignored);
+  assert.equal([...foreignLegacy.sessions.records.values()][0].output, 'none');
+});
+
 test('no dispatch, unaddressed, own and non-ecpan messages pass through without opening agents', async () => {
   const h = harness();
   const cases = [
@@ -323,6 +353,10 @@ test('apply awaits the nested IM fiber before its own startup can settle', async
   const ctx = {
     imConnector: {
       registerPlatform() { order.push('platform'); return () => {}; },
+      holdEcpanAdmissionPending() { order.push('hold'); },
+      installEcpanPolicyGate() { order.push('gate:install'); },
+      enableEcpanLegacyFallback() { order.push('legacy'); },
+      clearEcpanPolicyGate() { order.push('gate:clear'); },
     },
     effect(register) { return register(); },
     get(name) { return name === 'im' ? {} : undefined; },
@@ -332,6 +366,16 @@ test('apply awaits the nested IM fiber before its own startup can settle', async
         // itself; here there is none, so it reports unavailable and returns.
         order.push('inject:storage');
         return Promise.resolve().then(() => callback({ get: () => undefined }));
+      }
+      if (deps[0] === 'ecpanPolicy') {
+        order.push('inject:policy');
+        // The lifetime callback only registers its disposer when no policy
+        // service is present and never blocks apply.
+        callback({
+          get: () => undefined,
+          effect(register) { return register(); },
+        });
+        return Promise.resolve();
       }
       assert.deepEqual(deps, ['im']);
       return (async () => {
@@ -350,11 +394,15 @@ test('apply awaits the nested IM fiber before its own startup can settle', async
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(settled, false, 'apply must not settle while the nested IM fiber is pending');
-  assert.deepEqual(order, ['platform', 'inject:waiting']);
+  assert.deepEqual(order, ['hold', 'platform', 'inject:waiting']);
   release();
   await starting;
   assert.deepEqual(order, [
-    'platform', 'inject:waiting', `output:${ECPAN_FINAL_TEXT_OUTPUT}`,
-    'listener:im/message', 'inject:ready', 'inject:storage', 'apply:done',
+    'hold', 'platform', 'inject:waiting', `output:${ECPAN_FINAL_TEXT_OUTPUT}`,
+    'listener:im/message', 'inject:ready',
+    // The dev tree has no policy package; an environment that resolves one
+    // stays pending instead of calling enableEcpanLegacyFallback().
+    ...(detectPolicyPackage() ? [] : ['legacy']),
+    'inject:policy', 'inject:storage', 'apply:done',
   ]);
 });

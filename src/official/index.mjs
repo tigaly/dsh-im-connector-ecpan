@@ -6,6 +6,7 @@ import { createEcpanPlatform } from './platform.mjs';
 import { createEcpanMessaging } from './messaging.mjs';
 import { openEcpanMessagingStore } from './messaging-store.mjs';
 import { registerEcpanFinalTextOutput } from './output.mjs';
+import { detectPolicyPackage } from './policy-admission.mjs';
 import { ecpanProviderRegistry } from './provider-registry.mjs';
 import { registerEcpanConversationRouter } from './router.mjs';
 
@@ -136,6 +137,10 @@ async function registerEcpanMessaging(ctx) {
 
 export async function apply(ctx) {
   logDiagnostic('plugin.apply.start', {});
+  // Fail closed before the adapter platform can start: while the policy
+  // service has not been evaluated no Ecpan admission rule may exist, not even
+  // the official access.chats fallback.
+  ctx.imConnector.holdEcpanAdmissionPending?.();
   ctx.effect(() => ctx.imConnector.registerPlatform(platform));
   // The desktop host keeps every logger.warn in memory, so a bot that never
   // reaches `running` leaves the Bots page saying "offline" with no cause. One
@@ -150,8 +155,69 @@ export async function apply(ctx) {
     registerEcpanFinalTextOutput(scoped);
     registerEcpanConversationRouter(scoped);
   });
+  registerEcpanPolicyAdmission(ctx);
   await registerEcpanMessaging(ctx);
   logDiagnostic('plugin.apply.done', {});
+}
+
+/**
+ * Bind the optional `@tigaly/dsh-ecpan-policy` service to the connector's
+ * admission gate.
+ *
+ * - policy package not installed at cold start -> legacy (official access.chats);
+ * - installed but its service has not appeared yet -> stay pending (fail-closed);
+ * - service with admission contract v1 -> policy gate;
+ * - older service without the contract -> legacy fallback with a warning;
+ * - service withdrawn/reloaded -> considered again from a clean state; while
+ *   absent the connector falls back to legacy (runtime uninstall lever).
+ *
+ * Synchronous and never throws; the nested `inject` only observes the service
+ * lifetime and does not block `apply`.
+ */
+export function registerEcpanPolicyAdmission(ctx, options = {}) {
+  const connector = ctx.imConnector;
+  const logger = options.logger ?? ctx.logger;
+  if (typeof connector?.installEcpanPolicyGate !== 'function') {
+    logger?.warn?.('[ecpan-policy-gate] connector does not support the policy admission gate');
+    return;
+  }
+  const policyInstalled = options.policyInstalled ?? detectPolicyPackage;
+  let evaluated;
+  function evaluate(svc) {
+    if (svc === undefined || svc === null || svc === evaluated) return;
+    evaluated = svc;
+    const capable = svc.admission === true && svc.admissionContractVersion === 1
+      && typeof svc.admissionSnapshot === 'function' && typeof svc.onChange === 'function';
+    if (!capable) {
+      logger?.warn?.('[ecpan-policy-gate] ecpanPolicy lacks the admission contract v1; falling back to official access.chats');
+      connector.enableEcpanLegacyFallback();
+      return;
+    }
+    try {
+      connector.installEcpanPolicyGate({
+        version: 1,
+        snapshot: () => svc.admissionSnapshot(),
+        onChange: (listener) => svc.onChange(listener),
+      });
+    } catch (error) {
+      logger?.warn?.('[ecpan-policy-gate] policy gate install failed; keeping ecpan admission fail-closed', error);
+    }
+  }
+  const initial = ctx.get('ecpanPolicy');
+  if (initial !== undefined && initial !== null) evaluate(initial);
+  else if (policyInstalled() !== true) {
+    logger?.info?.('[ecpan-policy-gate] ecpan policy package is not installed; using official access.chats fallback');
+    connector.enableEcpanLegacyFallback();
+  }
+  // The policy service can appear after the connector or be reloaded: evaluate
+  // it when it shows up and reset when its scope is withdrawn.
+  ctx.inject(['ecpanPolicy'], (scoped) => {
+    evaluate(scoped.get('ecpanPolicy'));
+    scoped.effect(() => () => {
+      evaluated = undefined;
+      connector.clearEcpanPolicyGate('legacy');
+    });
+  });
 }
 
 function registerConnectorDiagnostics(ctx) {
@@ -224,4 +290,15 @@ export {
 export { createEcpanPlatform } from './platform.mjs';
 export { resolveEcpanOptions } from './options.mjs';
 export { ECPAN_MESSAGING_DOMAIN, ECPAN_MESSAGING_DOMAIN_NAME } from './messaging-store.mjs';
+export {
+  chatIdOfPolicyRecord,
+  detectPolicyPackage,
+  ECPAN_POLICY_ADMISSION_VERSION,
+  isConnectorSourceId,
+  isPolicySourceId,
+  POLICY_CHAT_ID_PATTERN,
+  POLICY_SOURCE_SEGMENT,
+  policySourceId,
+  policySourcesForBot,
+} from './policy-admission.mjs';
 export { createEcpanProviderRegistry, ecpanProviderRegistry } from './provider-registry.mjs';

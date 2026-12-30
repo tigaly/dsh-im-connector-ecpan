@@ -35,7 +35,7 @@ pnpm --dir $env:DSH_HOME\profiles\desktop add @tigaly/dsh-im-connector-ecpan @ti
 
 ## 组成
 
-- `@deepseek-ai/dsh-im-bundle@0.3.0-rc.3`：官方 IM Host、connector、Bots 页和 `im_*` 工具。
+- `@deepseek-ai/dsh-im-bundle@0.4.0-rc.2`：官方 IM Host、connector、Bots 页和 `im_*` 工具。
 - 本包：`ecpan` 平台、Satori Adapter、持久锚点、每聊独立 Session、最终文本输出及本机接入面板。
 - 可选扩展：`@tigaly/dsh-ecpan-policy` 提供逐聊天策略，`@tigaly/dsh-ecpan-cloud` 提供云内容能力。
 
@@ -58,6 +58,16 @@ pnpm --dir $env:DSH_HOME\profiles\desktop add @tigaly/dsh-im-connector-ecpan @ti
 - 每聊独立 `conversation:<chat>` Session，组合变更只重置当前聊天。
 - 默认在 Agent 回合完成时发布最终文本；显式 `output:'none'` 或自定义 renderer 会被尊重。
 
+## policy 准入（0.2.0，需与 `@tigaly/dsh-ecpan-policy@0.2.0` 成对安装）
+
+- **唯一权威**：策略插件 0.2.0 运行且 `ctx.ecpanPolicy` 提供 admission contract v1（`admission === true`、`admissionContractVersion === 1`、`admissionSnapshot()`、`onChange(listener)`）时，云空间入站准入只由 `ecpan_policy` 记录派生出的官方 source 决定；官方 Bots 页的 `access.chats` 不参与准入（仍必须是非空合法值，只作策略插件未安装/卸载时的回退）。
+- **空名单 = 全拒**：存储为空、记录被删空或损坏、快照失败/不合法、storage 不可用 → 不生成任何 ecpan source，官方 admission 只 remember，不入库、不建会话、不触发自动回复。直聊即使 `mode:'open'` 也必须有非空 `users`；仅群聊 `mode:'open'` 可 `users: []`（本群所有成员，仍限本群）。
+- **source 格式**：`im-connector:<botId>|policy|<chatId>`，`bot` 为 `satoriId`，`chats:[chatId]`，`users` 为裸 `sender.id` 列表（原样保留、不去前缀），`store:'all'`（未 @ 的群消息也能到策略处理器），`writable` 取 `bot.access.writable === true`；`dispatch` 深拷贝并显式归一 `output`（省略 → `ecpan-final-text`，显式 `none`/自定义值透传）。
+- **热生效**：策略写入落盘并提交后同步通知；connector 同步全量撤销旧 source 再提供新 source，无需重启、不改 `im_connector.json`。单条 source 被拒绝只影响该聊天；单条异常被隔离。
+- **生命周期**：插件 `apply` 在注册平台之前先进入 `pending`（撤销全部 ecpan source，杜绝旧白名单放行窗口）；policy 包已安装但服务未出现时保持 `pending`（fail-closed）；包未安装、运行期 policy 服务被撤销或旧版无 admission 契约时回退 `legacy`（官方 `access.chats`）。`bot` 禁用即撤销该 bot 全部 source，启用时按当前模式重建。
+- **版本配对**：connector 0.2.0 需与 policy 0.2.0 成对使用；policy 0.2.0 单独配旧 connector 时面板显示「接入闸门未生效」。
+- **日志**：每次对某 bot 的准入重算输出一行（与上次相同则省略）`[ecpan-policy-gate] {"bot":"…","mode":"policy|pending|legacy","revision":<int|null>,"sources":[{"id":"…","chat":"u1001|*","users":<count|-1>,"output":"none|ecpan-final-text|null","writable":true,"store":"all"}]}`；不记录 secret、prompt、消息正文或用户 id 列表。失败告警同样以 `[ecpan-policy-gate]` 开头。
+
 音频、视频、原生引用回复、消息编辑/撤回、reaction 和流式更新不在当前能力范围内，调用会明确返回不可用。群成员列表没有可靠原生接口，也不会用模糊联系人搜索冒充。
 
 ## 验证
@@ -69,7 +79,7 @@ npm run check
 npm pack --ignore-scripts
 ```
 
-本次交付的 Host/Client 检查为 **271/271**（在 `0.3.0-rc.3` 依赖树上执行）。真实 CDP 连接、私聊去重回复、文本/图片/文件历史确认、连续附件字节回读、群聊 @/未 @ 控制以及持久重启均已验证。群聊 @ 验证使用零输出受控入站，不向同事群实发测试消息。
+本次交付的 Host/Client 检查为 **272/272**（在 `0.4.0-rc.2` 依赖树上执行：`@deepseek-ai/cordis` 4.3.0、`@deepseek-ai/cordis-plugin-im-core` 5.1.0、`@deepseek-ai/schemastery` 3.21.0、`@deepseek-ai/dsh-im-connector` 0.4.0-rc.2）。真实 CDP 连接、私聊去重回复、文本/图片/文件历史确认、连续附件字节回读、群聊 @/未 @ 控制以及持久重启此前已在 `0.3.0-rc.3` 依赖树验证；`0.4.0-rc.2` 依赖树的真实 Host 启动与收发验证由后续发布流程执行。群聊 @ 验证使用零输出受控入站，不向同事群实发测试消息。
 
 浏览器原生自动化句柄不可用，因此插件页亮/暗主题、窄栏和读屏的最终视觉检查仍需在真实页面人工复核；此项不以 mock 测试代替。
 

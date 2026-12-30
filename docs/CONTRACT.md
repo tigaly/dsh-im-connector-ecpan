@@ -92,6 +92,20 @@ Provider 回执为 `sent / failed / unknown / partial`。已有确认前缀后�
 
 旧 `@xmanrui/dsh-im` 的 memo、rdmgmt、ecpanCloud 保持原接口。官方存在启用的 ecpan bot 时，旧 AI 的启动/切换以 `ecpan-official-ai-owner` 拒绝，在 Harness/CDP 之前发生。官方停用时旧 AI 才能由用户显式恢复。
 
+## policy 准入（0.2.0，跨包契约 v1）
+
+对端 `@tigaly/dsh-ecpan-policy@0.2.0` 是同一契约的另一半，两包必须成对发布；接口以本文件与策略包的跨包契约 v1 为准。
+
+- **唯一权威**：`ctx.ecpanPolicy` 具备 admission contract v1（`admission === true`、`admissionContractVersion === 1`、`typeof admissionSnapshot === 'function'`、`typeof onChange === 'function'`）时，connector 的 `ecpanPolicyMode = 'policy'`，入站准入只由 `admissionSnapshot().records` 派生的官方 source 决定；官方 `access.chats` 被忽略但仍经 `secureEcpanAccess` 校验非空合法。
+- **准入语义**：`src/official/policy-admission.mjs` 的 `policySourcesForBot(bot, records)` 是纯函数。chatKey 必须恰好两段且首段等于 `bot.satoriId`，chatId 必须匹配 `POLICY_CHAT_ID_PATTERN`（`u…` 直聊 / `g…` 群）；直聊与群 allowlist 需要非空 `users`（裸 `sender.id`，原样保留不去前缀），仅群 `mode:'open'` 生成 `users: []`；空名单/损坏/跨 bot/重复 chatKey 一律跳过。`freeResponse`/`steerRequiresCommand`/`privateOnlyCommands`/`canExecuteCommands` 不参与准入。
+- **source 字段**：`id = im-connector:<botId>|policy|<chatId>`，`bot = bot.satoriId`，`chats:[chatId]`，`users` 去重保序，`writable = bot.access.writable === true`，`store:'all'` 显式携带；`dispatch` 仅在 `bot.access.dispatch !== undefined` 时携带，深拷贝全部字段并将省略的 `output` 归一为 `ecpan-final-text`（显式值透传）。一次全量 reconcile 先 `entry.withdraw()` 同步撤销该 bot 全部旧 source，再提供新 source；单条 `provide` 抛错只拒绝该聊天。policy 模式派生为空时 `entry.withdraw` 为 no-op 函数，绝不回落官方 source。
+- **生命周期**：`SafeImConnector` 实例字段 `ecpanPolicyMode: 'legacy' | 'pending' | 'policy'`（初始 `legacy`，单独装载保持官方行为）与 `ecpanPolicyGate`。方法 `holdEcpanAdmissionPending()`、`installEcpanPolicyGate(gate)`、`clearEcpanPolicyGate(fallback = 'legacy')`、`enableEcpanLegacyFallback()`、`refreshEcpanAdmission()`、覆盖的 `provideSource(entry)`。`refreshEcpanAdmission` 同步遍历全部 ecpan entry、防重入（嵌套调用在当前轮后补跑一轮）、绝不外抛。`install` 校验 `gate.version === 1` 及 `snapshot`/`onChange` 为函数，不合法抛 `ImConnectorError('configuration', 'Invalid Ecpan policy admission gate.')`；重复安装先退订旧 gate；`onChange` 订阅抛错时清空 gate、置 `pending` 并撤销全部 ecpan source。
+- **启动顺序**：`apply()` 第一步 `holdEcpanAdmissionPending?.()`（在 `registerPlatform` 与 adapter 启动之前撤销官方 source）→ `registerEcpanPolicyAdmission(ctx)`（同步、不 await）→ `registerEcpanMessaging`。`registerEcpanPolicyAdmission` 在服务缺席时按 `detectPolicyPackage()`（`createRequire(import.meta.url).resolve('@tigaly/dsh-ecpan-policy/package.json')`，结果缓存）区分：未安装 → `enableEcpanLegacyFallback()`；已安装 → 保持 `pending`。服务出现且能力齐备 → 安装 gate；旧版/缺任一能力 → 回退 `legacy` 并 warn；安装抛错 → 保持 `pending` 并 warn。`ctx.inject(['ecpanPolicy'], ...)` 的 scope disposer 执行 `clearEcpanPolicyGate('legacy')` 并重置已评估对象，使服务重载后可重新评估。
+- **失败关闭**：`snapshot()` 抛错、返回非 v1 或 `records` 非数组 → 该 bot 本轮 `records = []`（撤销全部 ecpan source、不回落 legacy）；`revision` 非安全整数时日志记 `null`。
+- **source id 兼容**：`router.mjs` 的 `rawDispatchOf` 用 `isConnectorSourceId(bot.id, event.source.id)` 同时识别旧 `im-connector:<botId>` 与新的 `im-connector:<botId>|policy|<chatId>`（且不误匹配其他 bot），从而仍从 `bot.access.dispatch` 读取原始 `output`（省略 → `ecpan-final-text`）。policy 侧 `handler.mjs` 的 `rawDispatchOf` 由该包按同一规则内联实现。
+- **日志**：`SafeImConnector` 在每次 `provideSource` 完成后按 bot 输出一行（行内容与上次相同则省略）到 `logger.info('[ecpan-policy-gate] %s', json)`：`{"bot":"<botId>","mode":"policy|pending|legacy","revision":<int|null>,"sources":[{"id":"…","chat":"<chatId>|*","users":<count|-1>,"output":"<renderer>|null","writable":true,"store":"all"}]}`；`sources` 按 id 升序，`users:-1` 表示空 users（群 open / legacy），`output:null` 表示 source 无 `dispatch`，`revision` 仅 policy 模式有值。告警统一前缀 `[ecpan-policy-gate]`；不得输出 secret、prompt、消息正文或 user id 列表。
+- **版本配对**：connector 0.2.0 与 policy 0.2.0 成对发布；policy 的 `status().connectorGate` 通过 `ctx.get('imConnector')` 是否存在 `installEcpanPolicyGate` 判定 `supported/unsupported/absent`。connector 不静态 import policy，仅运行时 `detectPolicyPackage` 正探测。
+
 ## 验证约束
 
 依赖与中间产物仅写隔离卷。真实 CDP、真实消息和 profile 启停由主 agent 统一协调。所有不支持能力必须明确失败，不得伪造回执或静默成功。

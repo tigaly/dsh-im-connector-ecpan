@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { ECPAN_FINAL_TEXT_OUTPUT } from './output.mjs';
+import { isConnectorSourceId } from './policy-admission.mjs';
 
 export const ECPAN_CONVERSATION_OWNER = 'im-connector-ecpan';
 export const ECPAN_COMPOSITION_RESET_REASON = 'ecpan:composition';
@@ -26,7 +27,7 @@ function rawDispatchOf(ctx, event) {
   if (typeof ctx.imConnector?.list !== 'function') return undefined;
   return ctx.imConnector.list().find(bot => bot.platform === 'ecpan'
     && bot.satoriId === event.bot.id
-    && `im-connector:${bot.id}` === event.source.id)?.access?.dispatch;
+    && isConnectorSourceId(bot.id, event.source?.id))?.access?.dispatch;
 }
 
 function outputOf(ctx, event) {

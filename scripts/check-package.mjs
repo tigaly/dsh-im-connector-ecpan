@@ -105,6 +105,17 @@ assert.deepEqual(exported.inject, ['imConnector', 'http']);
 assert.equal(typeof exported.apply, 'function');
 assert.equal(exported.platform?.id, 'ecpan');
 assert.equal(typeof exported.platform?.adapterConfig, 'function');
+// Policy admission gate surface (added in 0.2.0).
+assert.equal(exported.ECPAN_POLICY_ADMISSION_VERSION, 1);
+assert.equal(typeof exported.policySourcesForBot, 'function');
+assert.equal(typeof exported.policySourceId, 'function');
+assert.equal(typeof exported.isConnectorSourceId, 'function');
+assert.equal(typeof exported.registerEcpanPolicyAdmission, 'function');
+const safeConnectorBundle = await readFile(resolve(root, 'lib/safe-connector.js'), 'utf8');
+for (const member of ['holdEcpanAdmissionPending', 'installEcpanPolicyGate', 'clearEcpanPolicyGate',
+  'enableEcpanLegacyFallback', 'refreshEcpanAdmission', 'provideSource']) {
+  assert.ok(safeConnectorBundle.includes(member), `safe-connector bundle is missing ${member}`);
+}
 
 const client = await readFile(resolve(root, 'lib/client.js'), 'utf8');
 assert.ok(client.includes('window.__ModuleLoader__.load'));
